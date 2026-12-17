@@ -9,13 +9,17 @@ h1{font:600 22px serif;margin:4px 0}
 button,select{font:inherit;padding:9px 12px;border:1px solid var(--a);border-radius:8px;background:var(--s);color:var(--fg)}
 button[aria-pressed=true]{background:var(--a);color:var(--bg)}
 canvas{width:100%;height:340px;background:var(--s);border-radius:8px;touch-action:none}
-input[type=range]{flex:1;min-width:120px;accent-color:var(--a)}
+input[type=range]{accent-color:var(--a)}
+#seek{-webkit-appearance:none;appearance:none;width:100%;height:32px;margin:4px 0 0;background:linear-gradient(var(--a),var(--a)) 0/var(--p,0%) 6px no-repeat,linear-gradient(#8886,#8886) center/100% 6px no-repeat;background-position:left center,center;touch-action:none;cursor:pointer}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--a)}
+#seek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--a)}
 #j{font-size:20px;min-height:28px;text-align:center}
 </style>
 <h1>狂恋の一滴 音程練習</h1>
 <div class="r" id="parts"></div><div class="r" id="divs"></div>
-<canvas id="c"></canvas><div id="j">再生ボタンを押して始めます</div>
-<div class="r"><input id="seek" type="range" min="0" max="368" step="0.1" value="0" aria-label="再生位置"><span id="pos"></span></div>
+<canvas id="c"></canvas>
+<input id="seek" type="range" min="0" max="368.6" step="0.01" value="0" aria-label="再生位置"><div id="pos"></div><div id="j">再生ボタンを押して始めます</div>
+
 <div class="r"><button id="play">再生</button><button id="back">5秒戻る</button>
 <select id="src" aria-label="音源"><option value="part">パート音源</option><option value="All">全体音源</option></select>
 </div>
@@ -42,7 +46,9 @@ const seekTo=t=>{if(playing)start(t);else{from=Math.max(0,Math.min(t,DUR-.1));tr
 function load(){if(playing)start(now());trail=[]}
 function audio(){if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext);osc=ctx.createOscillator();osc.type='triangle';gain=ctx.createGain();gain.gain.value=0;osc.connect(gain).connect(ctx.destination);osc.start()}ctx.resume()}
 $('play').onclick=()=>playing?stop():start(from);
-$('back').onclick=()=>seekTo(now()-5);$('seek').onchange=e=>seekTo(+e.target.value);
+$('back').onclick=()=>seekTo(now()-5);let drag=false,resume=false;
+$('seek').oninput=e=>{if(!drag){drag=true;resume=playing;stop()}from=Math.min(+e.target.value,DUR-.1);trail=[]};
+$('seek').onchange=()=>{drag=false;if(resume)start(from);resume=false};
 $('src').onchange=load;
 $('a').onclick=()=>{A=now();if(B<=A)B=null;$('a').setAttribute('aria-pressed',true)};
 $('b').onclick=()=>{if(A!=null&&now()>A){B=now();$('b').setAttribute('aria-pressed',true)}};
@@ -68,6 +74,6 @@ if(osc){const play=n&&playing&&on('guide');if(n)osc.frequency.value=440*2**((ben
 if(an&&performance.now()-last>60){last=performance.now();let p=pitch(),msg='歌ってみてください';if(p){if(n){const c=Math.round((p-bend(n,t))*100);msg=Math.abs(c)<=30?'ぴったり（'+name(n[2])+'）':(c>0?'高い':'低い')+' '+Math.abs(c)+'セント（目標 '+name(n[2])+'）'}else msg=name(Math.round(p));trail.push([t,p])}$('j').textContent=msg;if(trail.length>200)trail.shift()}
 if(!an&&stream==null&&playing)$('j').textContent=n?name(n[2]):'休み';
 g.fillStyle='#2e9e6b';for(const[s,p]of trail){g.beginPath();g.arc(X(s),Y(p),3,0,7);g.fill()}
-$('seek').value=t;const bar=D.bars.filter(s=>s<=t).length;$('pos').textContent=bar+'小節 '+(t/60|0)+':'+String(t%60|0).padStart(2,'0')}
+if(!drag)$('seek').value=t;$('seek').style.setProperty('--p',t/DUR*100+'%');const bar=D.bars.filter(s=>s<=t).length;$('pos').textContent=bar+'小節 '+(t/60|0)+':'+String(t%60|0).padStart(2,'0')+' / 6:08'}
 ui();load();frame();
 </script></html>

@@ -20,17 +20,17 @@ input[type=range]{accent-color:var(--a)}
 <canvas id="c"></canvas>
 <input id="seek" type="range" min="0" max="368.6" step="0.01" value="0" aria-label="再生位置"><div id="pos"></div><div id="j">再生ボタンを押して始めます</div>
 
-<div class="r"><button id="play">再生</button><button id="back">5秒戻る</button>
+<div class="r"><button id="play">再生</button>
 <select id="src" aria-label="音源"><option value="part">パート音源</option><option value="All">全体音源</option></select>
 </div>
-<div class="r"><button id="a">ここから繰り返し</button><button id="b">ここまで</button><button id="clr">解除</button></div>
-<div class="r"><button id="guide" aria-pressed="true">お手本の電子音</button><label>電子音の音量 <input id="gv" type="range" min="0" max="1" step=".05" value=".4"></label></div>
+<div class="r" id="marks" aria-label="練習番号"></div>
+<div class="r"><button id="guide" aria-pressed="true">電子音</button><label>電子音の音量 <input id="gv" type="range" min="0" max="1" step=".05" value=".4"></label></div>
 <div class="r"><button id="mic" aria-pressed="false">マイクで音程チェック</button></div>
 <p>音程チェックはイヤホンを使ってください。スピーカーの音をマイクが拾うと正しく判定できません。</p>
 <script src="data.js"></script>
 <script>
 const $=i=>document.getElementById(i),NM=['ド','ド♯','レ','レ♯','ミ','ファ','ファ♯','ソ','ソ♯','ラ','ラ♯','シ'];
-let part='S',dv='u',A=null,B=null,ctx,osc,gain,an,buf,stream,trail=[],last=0;
+let part='S',dv='u',ctx,osc,gain,an,buf,stream,trail=[],last=0;
 const name=m=>NM[m%12]+(Math.floor(m/12)-1),notes=()=>D.parts[part][dv];
 const at=(l,t)=>l.find(n=>t>=n[0]&&t<n[1]);
 function group(el,items,cur,fn){el.innerHTML='';for(const[k,v]of items){const b=document.createElement('button');b.textContent=v;b.setAttribute('aria-pressed',k==cur);b.onclick=()=>{fn(k);ui()};el.append(b)}}
@@ -46,13 +46,10 @@ const seekTo=t=>{if(playing)start(t);else{from=Math.max(0,Math.min(t,DUR-.1));tr
 function load(){if(playing)start(now());trail=[]}
 function audio(){if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext);osc=ctx.createOscillator();osc.type='triangle';gain=ctx.createGain();gain.gain.value=0;osc.connect(gain).connect(ctx.destination);osc.start()}ctx.resume()}
 $('play').onclick=()=>playing?stop():start(from);
-$('back').onclick=()=>seekTo(now()-5);let drag=false,resume=false;
+let drag=false,resume=false;
 $('seek').oninput=e=>{if(!drag){drag=true;resume=playing;stop()}from=Math.min(+e.target.value,DUR-.1);trail=[]};
 $('seek').onchange=()=>{drag=false;if(resume)start(from);resume=false};
 $('src').onchange=load;
-$('a').onclick=()=>{A=now();if(B<=A)B=null;$('a').setAttribute('aria-pressed',true)};
-$('b').onclick=()=>{if(A!=null&&now()>A){B=now();$('b').setAttribute('aria-pressed',true)}};
-$('clr').onclick=()=>{A=B=null;for(const i of['a','b'])$(i).removeAttribute('aria-pressed')};
 for(const i of['guide'])$(i).onclick=e=>e.target.setAttribute('aria-pressed',e.target.getAttribute('aria-pressed')!='true');
 const on=i=>$(i).getAttribute('aria-pressed')=='true';
 $('mic').onclick=async()=>{audio();if(stream){stream.getTracks().forEach(t=>t.stop());stream=an=null}else try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});an=ctx.createAnalyser();an.fftSize=2048;buf=new Float32Array(2048);ctx.createMediaStreamSource(stream).connect(an)}catch(e){$('j').textContent='マイクを使えません。ブラウザの設定で許可してください'}$('mic').setAttribute('aria-pressed',!!stream)};
@@ -60,14 +57,17 @@ function pitch(){an.getFloatTimeDomainData(buf);const sr=ctx.sampleRate,W=1024,m
 let sum=0,d=[1];for(let t=1;t<=max;t++){let s=0;for(let i=0;i<W;i++)s+=(buf[i]-buf[i+t])**2;sum+=s;d[t]=s*t/(sum||1)}
 for(let t=sr/1100|0;t<max;t++)if(d[t]<.15){while(d[t+1]<d[t])t++;const x=d[t-1],y=d[t],z=d[t+1]??y,p=t+((x-z)/(2*(x-2*y+z))||0);return 69+12*Math.log2(sr/p/440)}}
 const cv=$('c'),g=cv.getContext('2d');
-cv.onclick=e=>seekTo(now()+(e.offsetX-cv.clientWidth*.3)/70);
+const M={A:10,B:16,C:19,D:30,E:38,F:51,G:75,H:91,I:99,J:107,P:127,Q:138,R:146,S:154,T:162,U:173,V:178,W:186,X:191,Y:197},ML={};for(const k in M)ML[M[k]]=k;
+const Z=[[D.bars[29],D.bars[90]],[D.bars[106],D.bars[124]]],F=t=>t+Z.reduce((s,[a,b])=>s+Math.max(0,Math.min(t,b)-a),0),FI=f=>{let a=0,b=DUR;for(let i=0;i<30;i++){const m=(a+b)/2;F(m)<f?a=m:b=m}return a};
+for(const k in M){const b=document.createElement('button');b.textContent=k;b.style.padding='7px 10px';b.onclick=()=>seekTo(D.bars[M[k]-1]);$('marks').append(b)}
+cv.onclick=e=>seekTo(FI(F(now())+(e.offsetX-cv.clientWidth*.3)/70));
 const bend=(n,t)=>n[2]+(n[3]?(n[3].filter(q=>q[0]<=t-n[0]).pop()||n[3][0])[1]:0);
-function frame(){requestAnimationFrame(frame);let t=now();if(playing&&B!=null&&t>=B){start(A);t=A}
+function frame(){requestAnimationFrame(frame);let t=now();
 const w=cv.clientWidth,h=340,r=devicePixelRatio;if(cv.width!=(w*r|0)){cv.width=w*r;cv.height=h*r}g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
-const all=D.parts[part].u.concat(D.parts[part].l).map(n=>n[2]),lo=Math.min(...all)-3,hi=Math.max(...all)+3,dy=h/(hi-lo),Y=m=>h-(m-lo)*dy,X=s=>w*.3+(s-t)*70,cs=getComputedStyle(document.body),fg=cs.color,ac=cs.getPropertyValue('--a');
+const all=D.parts[part].u.concat(D.parts[part].l).map(n=>n[2]),lo=Math.min(...all)-3,hi=Math.max(...all)+3,dy=h/(hi-lo),Y=m=>h-(m-lo)*dy,X=s=>w*.3+(F(s)-F(t))*70,cs=getComputedStyle(document.body),fg=cs.color,ac=cs.getPropertyValue('--a');
 g.font='11px sans-serif';g.fillStyle=g.strokeStyle=fg;
-D.bars.forEach((s,i)=>{const x=X(s);if(x<0||x>w)return;g.globalAlpha=.25;g.fillRect(x,0,1,h);g.globalAlpha=.7;g.fillText(i+1,x+3,11)});
-for(const k of[dv=='u'?'l':'u',dv])for(const n of D.parts[part][k]){const[s,e,m]=n;if(X(e)<0||X(s)>w)continue;g.globalAlpha=k==dv?1:.25;g.fillStyle=ac;if(n[3]){g.strokeStyle=ac;g.lineWidth=dy;g.beginPath();g.moveTo(X(s),Y(bend(n,s)));for(const[d,v]of n[3]){g.lineTo(X(s+d),Y(m+v))}g.lineTo(X(e)-2,Y(bend(n,e)));g.stroke()}else g.fillRect(X(s),Y(m)-dy/2,(e-s)*70-2,dy);if(k==dv){g.fillStyle=fg;g.fillText(NM[m%12],X(s),Y(m)-dy/2-2)}}
+D.bars.forEach((s,i)=>{const x=X(s);if(x<0||x>w)return;g.globalAlpha=.25;g.fillRect(x,0,1,h);g.globalAlpha=.7;g.fillText(i+1,x+3,11);if(ML[i+1]){g.font='bold 14px sans-serif';g.fillStyle=ac;g.fillText(ML[i+1],x+3,26);g.fillStyle=fg;g.font='11px sans-serif'}});
+for(const k of[dv=='u'?'l':'u',dv])for(const n of D.parts[part][k]){const[s,e,m]=n;if(X(e)<0||X(s)>w)continue;g.globalAlpha=k==dv?1:.25;g.fillStyle=ac;if(n[3]){g.strokeStyle=ac;g.lineWidth=dy;g.beginPath();g.moveTo(X(s),Y(bend(n,s)));for(const[d,v]of n[3]){g.lineTo(X(s+d),Y(m+v))}g.lineTo(X(e)-2,Y(bend(n,e)));g.stroke()}else g.fillRect(X(s),Y(m)-dy/2,X(e)-X(s)-2,dy);if(k==dv){g.fillStyle=fg;g.fillText(NM[m%12],X(s),Y(m)-dy/2-2)}}
 g.globalAlpha=1;g.lineWidth=1;g.fillStyle=fg;g.fillRect(w*.3,0,2,h);
 const n=at(notes(),t);
 if(osc){const play=n&&playing&&on('guide');if(n)osc.frequency.value=440*2**((bend(n,t)-69)/12);gain.gain.setTargetAtTime(play?+$('gv').value*.3:0,ctx.currentTime,.015)}
